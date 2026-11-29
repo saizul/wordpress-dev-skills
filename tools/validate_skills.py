@@ -7,6 +7,8 @@ Checks, per skills/<name>/SKILL.md:
   - name: 1-64 chars, lowercase a-z/0-9 and single hyphens, equal to the folder name
   - description: 1-1024 chars and says when to use the skill ("Use when ...")
   - compatibility: at most 500 chars
+  - frontmatter scalars parse the same in real YAML parsers (plain values without
+    ': ' or ' #', no leading indicator characters, balanced quotes)
   - body has "## When to use" and "## Workflow" sections and stays under the line limit
   - every relative link and every scripts/ or references/ path mentioned exists
   - every script in scripts/ is referenced by a test file in tests/
@@ -60,6 +62,9 @@ def parse_frontmatter(text: str) -> tuple[dict, str, list[str]]:
             if not m:
                 errors.append(f"cannot parse frontmatter line: {raw.strip()!r}")
                 continue
+            problem = yaml_scalar_problem(f"{current_map}.{m.group(1)}", m.group(2).strip())
+            if problem:
+                errors.append(problem)
             data[current_map][m.group(1)] = _scalar(m.group(2))
             continue
         m = re.match(r"^([\w-]+):\s*(.*)$", raw)
@@ -73,9 +78,45 @@ def parse_frontmatter(text: str) -> tuple[dict, str, list[str]]:
             data[key] = {}
             current_map = key
         else:
+            problem = yaml_scalar_problem(key, val.strip())
+            if problem:
+                errors.append(problem)
             data[key] = _scalar(val)
             current_map = None
     return data, body, errors
+
+
+# Characters that start a non-plain YAML node when they open a value.
+YAML_INDICATORS = set("[]{}*&!%@`|>")
+
+
+def yaml_scalar_problem(key: str, value: str) -> str | None:
+    """Return why ``value`` would not round-trip through a real YAML parser, or None.
+
+    The validator's own parser is lenient, but Claude Code, Codex and other agents load
+    frontmatter with a full YAML parser. A plain (unquoted) scalar containing ': ' is read
+    as a nested mapping (a parse error), ' #' silently starts a comment that truncates
+    the value, and a leading indicator character changes the node type.
+    """
+    if not value:
+        return None
+    if value[0] in "\"'":
+        quote = value[0]
+        if len(value) < 2 or value[-1] != quote:
+            return f"'{key}' starts with {quote} but does not end with it; close the quote"
+        inner = value[1:-1]
+        if quote == '"' and re.search(r'(?<!\\)"', inner):
+            return f"'{key}' has an unescaped double quote inside a double-quoted value"
+        if quote == "'" and "'" in inner.replace("''", ""):
+            return f"'{key}' has an unescaped single quote inside a single-quoted value (use '')"
+        return None
+    if re.search(r":(\s|$)", value):
+        return f"'{key}' is a plain YAML scalar containing ': ' (read as a mapping); quote the value or rephrase"
+    if " #" in value or "\t#" in value:
+        return f"'{key}' is a plain YAML scalar containing ' #' (read as a comment); quote the value or rephrase"
+    if value[0] in YAML_INDICATORS or value.startswith(("- ", "? ")):
+        return f"'{key}' starts with YAML indicator {value[0]!r}; quote the value"
+    return None
 
 
 def _scalar(val: str) -> str:

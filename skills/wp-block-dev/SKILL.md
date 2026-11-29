@@ -1,6 +1,6 @@
 ---
 name: wp-block-dev
-description: Build Gutenberg blocks the modern way - block.json metadata (apiVersion 3), static vs dynamic (render.php) blocks, @wordpress/scripts and @wordpress/create-block builds, registering one or many blocks from PHP, attributes, supports, the Interactivity API and block deprecations. Includes a block.json validator that checks names, attributes and that every file: asset exists. Use when creating or debugging a WordPress block, when a block shows "This block contains unexpected or invalid content", or when registering blocks from a plugin or theme.
+description: Build Gutenberg blocks the modern way - block.json metadata (apiVersion 3), static vs dynamic (render.php) blocks, @wordpress/scripts and @wordpress/create-block builds, registering one or many blocks from PHP, attributes, supports, the Interactivity API and block deprecations. Includes a block.json validator that checks names, attributes and that every "file:" asset path exists. Use when creating or debugging a WordPress block, when a block shows "This block contains unexpected or invalid content", or when registering blocks from a plugin or theme.
 license: MIT
 metadata:
   author: Saizul Amin

@@ -3,6 +3,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 from conftest import ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -179,3 +181,52 @@ def test_cli(tmp_path):
         [sys.executable, str(script), str(tmp_path / "nope")], capture_output=True, text=True
     )
     assert missing.returncode == 2
+
+
+DESC_LINE = "description: Does a demo thing. Use when testing the validator."
+
+
+@pytest.mark.parametrize(
+    ("value", "fragment"),
+    [
+        ("Audit plugins: find risky code. Use when x.", "': '"),
+        ("Checks #hashtag style. Use when x.", "' #'"),
+        ("Ends with a colon. Use when x:", "': '"),
+        ("[draft] demo. Use when x.", "indicator"),
+        ("@wordpress/scripts demo. Use when x.", "indicator"),
+        ('"Unclosed quote. Use when x.', "does not end"),
+        ('"Say "hi". Use when x."', "unescaped double quote"),
+        ("'It's here. Use when x.'", "unescaped single quote"),
+    ],
+)
+def test_frontmatter_yaml_pitfalls_rejected(tmp_path, value, fragment):
+    md = SKILL_MD.replace(DESC_LINE, f"description: {value}")
+    probs = vs.check_repo(str(make_repo(tmp_path, md)))
+    assert any("'description'" in p and fragment in p for p in probs), probs
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        '"Audit plugins: find risky code. Use when x."',
+        "'Checks #hashtag style. Use when x.'",
+        "'It''s quoted correctly. Use when x.'",
+        '"Escaped \\"quote\\" inside. Use when x."',
+        "Times like 10:30 and C#-style names are fine. Use when x.",
+    ],
+)
+def test_frontmatter_safe_scalars_accepted(tmp_path, value):
+    md = SKILL_MD.replace(DESC_LINE, f"description: {value}")
+    assert vs.check_repo(str(make_repo(tmp_path, md))) == []
+
+
+def test_nested_metadata_value_checked(tmp_path):
+    md = SKILL_MD.replace("  author: Test", "  author: Team: wp")
+    probs = vs.check_repo(str(make_repo(tmp_path, md)))
+    assert any("'metadata.author'" in p for p in probs), probs
+
+
+def test_real_skills_frontmatter_is_yaml_safe():
+    for skill_md in sorted((ROOT / "skills").glob("*/SKILL.md")):
+        _, _, errors = vs.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+        assert errors == [], (skill_md, errors)
